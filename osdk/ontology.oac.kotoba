@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-7125
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.glaziersitecoordination.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-7125")
+  (:iri-base "https://itonami.cloud/ns/glazier-site-coordination#")
+
+  (class :glazier-site-coordination/GlazierCrew
+    (:extends [:kotoba/Resource])
+    (:implements [:glazier-site-coordination/DomainGovernedArtifact])
+    (:primary-key :glazier-site-coordination/entityId)
+    (:required [:glazier-site-coordination/entityId :glazier-site-coordination/crewName :glazier-site-coordination/crewSize :glazier-site-coordination/certificationLevel :glazier-site-coordination/activeStatus :glazier-site-coordination/lastAuditTimestamp])
+    (:invariant "Every GlazierCrew must carry verified ISCO-08 7125 provenance before any governor decision can commit; this invariant is never overridable.")
+    (:meaning "Hard invariant enforcement"))
+
+  (class :glazier-site-coordination/JobSite
+    (:extends [:kotoba/Resource])
+    (:implements [:glazier-site-coordination/DomainGovernedArtifact])
+    (:primary-key :glazier-site-coordination/entityId)
+    (:required [:glazier-site-coordination/entityId :glazier-site-coordination/siteAddress :glazier-site-coordination/envelopeClass :glazier-site-coordination/surfaceArea :glazier-site-coordination/provenanceVerified :glazier-site-coordination/scheduledStart])
+    (:invariant "Every JobSite must have provenanceVerified=true before supply orders or crew assignments can be committed; hard hold if unverified.")
+    (:meaning "Hard invariant enforcement"))
+
+  (class :glazier-site-coordination/SupplyOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:glazier-site-coordination/DomainGovernedArtifact])
+    (:primary-key :glazier-site-coordination/entityId)
+    (:required [:glazier-site-coordination/entityId :glazier-site-coordination/materialType :glazier-site-coordination/quantity :glazier-site-coordination/unitCost :glazier-site-coordination/deliveryStatus :glazier-site-coordination/orderTimestamp])
+    (:invariant "No ActionType may produce a side-effect on external systems without passing through the governor decide node; :effect is always gated.")
+    (:meaning "Hard invariant enforcement"))
+
+  (class :glazier-site-coordination/GovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:glazier-site-coordination/DomainGovernedArtifact])
+    (:primary-key :glazier-site-coordination/entityId)
+    (:required [:glazier-site-coordination/entityId :glazier-site-coordination/decisionOutcome :glazier-site-coordination/hardInvariantTriggered :glazier-site-coordination/actorNodeId :glazier-site-coordination/decisionTimestamp :glazier-site-coordination/approvalRequired])
+    (:invariant "Building envelope continuity classification must be present on every JobSite before glazing work is scheduled; missing classification trigge")
+    (:meaning "Domain invariant"))
+
+  (class :glazier-site-coordination/SafetyIncident
+    (:extends [:kotoba/Resource])
+    (:implements [:glazier-site-coordination/DomainGovernedArtifact])
+    (:primary-key :glazier-site-coordination/entityId)
+    (:required [:glazier-site-coordination/entityId :glazier-site-coordination/incidentType :glazier-site-coordination/severityLevel :glazier-site-coordination/workerInvolved :glazier-site-coordination/resolvedStatus :glazier-site-coordination/incidentTimestamp])
+    (:invariant "GovernorDecision records are append-only; once written, no property may be modified, ensuring tamper-evident audit trail.")
+    (:meaning "Data integrity invariant"))
+
+  (class :glazier-site-coordination/PhysicalAiProbe
+    (:extends [:kotoba/Resource])
+    (:implements [:glazier-site-coordination/DomainGovernedArtifact])
+    (:primary-key :glazier-site-coordination/entityId)
+    (:required [:glazier-site-coordination/entityId :glazier-site-coordination/probeType :glazier-site-coordination/measurementValue :glazier-site-coordination/evidenceHash :glazier-site-coordination/probeTimestamp :glazier-site-coordination/calibratedStatus])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A measurement probe record from the kotoba.robotics process-physics solvers used for site measurement and evidence collection."))
+
+  (relation :glazier-site-coordination/assignedToJobSite
+    (:from :glazier-site-coordination/GlazierCrew)
+    (:to :glazier-site-coordination/JobSite)
+    (:foreign-key :glazier-site-coordination/entityId))
+
+  (relation :glazier-site-coordination/suppliesJobSite
+    (:from :glazier-site-coordination/SupplyOrder)
+    (:to :glazier-site-coordination/JobSite)
+    (:foreign-key :glazier-site-coordination/entityId))
+
+  (relation :glazier-site-coordination/governedDecision
+    (:from :glazier-site-coordination/JobSite)
+    (:to :glazier-site-coordination/GovernorDecision)
+    (:foreign-key :glazier-site-coordination/entityId))
+
+  (relation :glazier-site-coordination/reportedIncident
+    (:from :glazier-site-coordination/GlazierCrew)
+    (:to :glazier-site-coordination/SafetyIncident)
+    (:foreign-key :glazier-site-coordination/entityId))
+
+  (relation :glazier-site-coordination/measuredByProbe
+    (:from :glazier-site-coordination/JobSite)
+    (:to :glazier-site-coordination/PhysicalAiProbe)
+    (:foreign-key :glazier-site-coordination/entityId))
+
+  (action :glazier-site-coordination/register-glazier-crew
+    (:target :glazier-site-coordination/GlazierCrew)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Registers a new glazing crew entity with ISCO-08 7125 certification metadata and initiates governor provenance verification."))
+
+  (action :glazier-site-coordination/schedule-job-site
+    (:target :glazier-site-coordination/JobSite)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates or updates a job site schedule entry, triggering the governor state-graph intake-to-advise pipeline for provenance and envelope-continuity checks."))
+
+  (action :glazier-site-coordination/place-supply-order
+    (:target :glazier-site-coordination/SupplyOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submits a new supply order for glazing materials linked to a job site, with cost validation and delivery tracking."))
+
+  (action :glazier-site-coordination/record-governor-decision
+    (:target :glazier-site-coordination/GovernorDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an immutable audit-ledger entry for a governor decision outcome, enforcing no-actuation invariants on hard holds."))
+
+  (action :glazier-site-coordination/log-safety-incident
+    (:target :glazier-site-coordination/SafetyIncident)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Records a safety incident at a job site for worker-safety compliance tracking and triggers governor escalation if severity exceeds threshold."))
+
+  (action :glazier-site-coordination/calibrate-physical-probe
+    (:target :glazier-site-coordination/PhysicalAiProbe)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Initiates calibration of a kotoba.robotics measurement probe and records evidence hash for audit integrity."))
+
+)
